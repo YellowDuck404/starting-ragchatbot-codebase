@@ -198,7 +198,12 @@ class ToolManager:
     
     def __init__(self):
         self.tools = {}
-    
+        # Sources collected across every tool execution in the current query, in
+        # execution order. Accumulating here (rather than reading each tool's
+        # last_sources at the end) keeps sources correct across multiple rounds
+        # and when the same tool runs more than once.
+        self.collected_sources = []
+
     def register_tool(self, tool: Tool):
         """Register any tool that implements the Tool interface"""
         tool_def = tool.get_tool_definition()
@@ -217,23 +222,36 @@ class ToolManager:
         if tool_name not in self.tools:
             return f"Tool '{tool_name}' not found"
 
+        tool = self.tools[tool_name]
+
+        # Clear this tool's sources before running so we only capture the sources
+        # from THIS execution (never stale sources from an earlier round or from a
+        # branch that returned an error without updating last_sources).
+        if hasattr(tool, "last_sources"):
+            tool.last_sources = []
+
         # Degrade a tool failure to a string result the model can narrate,
         # rather than letting it propagate to app.py and become an HTTP 500.
         try:
-            return self.tools[tool_name].execute(**kwargs)
+            result = tool.execute(**kwargs)
         except Exception as e:
             return f"Tool '{tool_name}' failed: {e}"
-    
+
+        # Accumulate this execution's sources in order, de-duped so a lesson that
+        # appears in more than one round is not shown twice.
+        for source in getattr(tool, "last_sources", None) or []:
+            if source not in self.collected_sources:
+                self.collected_sources.append(source)
+
+        return result
+
     def get_last_sources(self) -> list:
-        """Get sources from the last search operation"""
-        # Check all tools for last_sources attribute
-        for tool in self.tools.values():
-            if hasattr(tool, 'last_sources') and tool.last_sources:
-                return tool.last_sources
-        return []
+        """Get the sources collected across all tool executions this query."""
+        return self.collected_sources
 
     def reset_sources(self):
-        """Reset sources from all tools that track sources"""
+        """Reset collected sources and each source-tracking tool's last_sources."""
+        self.collected_sources = []
         for tool in self.tools.values():
             if hasattr(tool, 'last_sources'):
                 tool.last_sources = []

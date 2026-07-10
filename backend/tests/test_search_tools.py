@@ -8,7 +8,7 @@ expose the MAX_RESULTS=0 bug.
 import pytest
 
 from config import config
-from search_tools import CourseSearchTool
+from search_tools import CourseSearchTool, ToolManager
 
 
 # --------------------------------------------------------------------------- #
@@ -105,3 +105,97 @@ def test_execute_against_real_store_returns_content(real_vector_store):
     )
     assert "No relevant content found" not in out
     assert len(tool.last_sources) > 0
+
+
+# --------------------------------------------------------------------------- #
+# ToolManager source accumulation across (multi-round) executions
+# --------------------------------------------------------------------------- #
+
+class _StubTool:
+    """A registerable tool whose execute() yields scripted (result, sources).
+
+    `script` is a list of (return_string, sources_list) or an Exception to raise,
+    consumed one entry per execute() call.
+    """
+
+    def __init__(self, name, script):
+        self._name = name
+        self._script = list(script)
+        self._i = 0
+        self.last_sources = []
+
+    def get_tool_definition(self):
+        return {
+            "name": self._name,
+            "description": "stub",
+            "input_schema": {"type": "object", "properties": {}},
+        }
+
+    def execute(self, **kwargs):
+        step = self._script[self._i]
+        self._i += 1
+        if isinstance(step, Exception):
+            raise step
+        result, sources = step
+        self.last_sources = list(sources)
+        return result
+
+
+S1 = {"text": "Course A - Lesson 1", "link": "https://x/a/1"}
+S2 = {"text": "Course B - Lesson 2", "link": "https://x/b/2"}
+
+
+def test_sources_accumulate_across_two_tools_in_order():
+    mgr = ToolManager()
+    mgr.register_tool(_StubTool("tool_a", [("RA", [S1])]))
+    mgr.register_tool(_StubTool("tool_b", [("RB", [S2])]))
+
+    mgr.execute_tool("tool_a")
+    mgr.execute_tool("tool_b")
+
+    assert mgr.get_last_sources() == [S1, S2]
+
+
+def test_same_tool_twice_keeps_both_rounds_sources():
+    """A tool run twice must not lose round 1's sources to round 2's overwrite."""
+    mgr = ToolManager()
+    mgr.register_tool(_StubTool("tool_a", [("R1", [S1]), ("R2", [S2])]))
+
+    mgr.execute_tool("tool_a")
+    mgr.execute_tool("tool_a")
+
+    assert mgr.get_last_sources() == [S1, S2]
+
+
+def test_duplicate_sources_are_deduped():
+    mgr = ToolManager()
+    mgr.register_tool(_StubTool("tool_a", [("R1", [S1]), ("R2", [S1])]))
+
+    mgr.execute_tool("tool_a")
+    mgr.execute_tool("tool_a")
+
+    assert mgr.get_last_sources() == [S1]
+
+
+def test_failed_execution_adds_no_stale_sources():
+    """After a successful round, a failing round must not re-accumulate round 1's
+    sources (verifies clear-before-execute) and adds nothing of its own."""
+    mgr = ToolManager()
+    mgr.register_tool(_StubTool("tool_a", [("R1", [S1]), RuntimeError("boom")]))
+
+    mgr.execute_tool("tool_a")
+    result = mgr.execute_tool("tool_a")
+
+    assert result == "Tool 'tool_a' failed: boom"
+    assert mgr.get_last_sources() == [S1]
+
+
+def test_reset_sources_clears_accumulator():
+    mgr = ToolManager()
+    mgr.register_tool(_StubTool("tool_a", [("R1", [S1])]))
+    mgr.execute_tool("tool_a")
+    assert mgr.get_last_sources() == [S1]
+
+    mgr.reset_sources()
+
+    assert mgr.get_last_sources() == []

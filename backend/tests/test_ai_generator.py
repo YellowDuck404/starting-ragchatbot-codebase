@@ -30,6 +30,7 @@ def _make_generator(mock_anthropic_cls):
 # No tool / single round (backward compatible)
 # --------------------------------------------------------------------------- #
 
+
 @patch("ai_generator.anthropic.Anthropic")
 def test_direct_answer_does_not_call_tool(mock_anthropic_cls):
     gen, client = _make_generator(mock_anthropic_cls)
@@ -58,7 +59,9 @@ def test_tool_use_invokes_search_tool_then_answers(mock_anthropic_cls):
             [tool_use_block("search_course_content", {"query": "computer use"})],
             stop_reason="tool_use",
         ),
-        make_response([text_block("Here is what the course covers.")], stop_reason="end_turn"),
+        make_response(
+            [text_block("Here is what the course covers.")], stop_reason="end_turn"
+        ),
     ]
     tool_manager = MagicMock()
     tool_manager.execute_tool.return_value = "SEARCH RESULTS"
@@ -106,17 +109,26 @@ def test_single_round_second_call_still_offers_tools(mock_anthropic_cls):
 # Two sequential rounds
 # --------------------------------------------------------------------------- #
 
+
 @patch("ai_generator.anthropic.Anthropic")
 def test_rounds_offer_tools_synthesis_omits_them(mock_anthropic_cls):
     """Each tool round offers tools; the final synthesis call omits them."""
     gen, client = _make_generator(mock_anthropic_cls)
     client.messages.create.side_effect = [
         make_response(
-            [tool_use_block("get_course_outline", {"course_title": "MCP"}, block_id="r1")],
+            [
+                tool_use_block(
+                    "get_course_outline", {"course_title": "MCP"}, block_id="r1"
+                )
+            ],
             stop_reason="tool_use",
         ),
         make_response(
-            [tool_use_block("search_course_content", {"query": "handlers"}, block_id="r2")],
+            [
+                tool_use_block(
+                    "search_course_content", {"query": "handlers"}, block_id="r2"
+                )
+            ],
             stop_reason="tool_use",
         ),
         make_response([text_block("FINAL")], stop_reason="end_turn"),
@@ -134,8 +146,8 @@ def test_rounds_offer_tools_synthesis_omits_them(mock_anthropic_cls):
     assert client.messages.create.call_count == 3
     assert "tools" in calls[0].kwargs
     assert calls[0].kwargs["tool_choice"] == {"type": "auto"}
-    assert "tools" in calls[1].kwargs           # round 2 still offers tools
-    assert "tools" not in calls[2].kwargs        # synthesis call omits tools
+    assert "tools" in calls[1].kwargs  # round 2 still offers tools
+    assert "tools" not in calls[2].kwargs  # synthesis call omits tools
 
 
 @patch("ai_generator.anthropic.Anthropic")
@@ -144,15 +156,21 @@ def test_two_round_example_flow(mock_anthropic_cls):
     gen, client = _make_generator(mock_anthropic_cls)
     client.messages.create.side_effect = [
         make_response(
-            [tool_use_block("get_course_outline", {"course_title": "MCP"}, block_id="r1")],
+            [
+                tool_use_block(
+                    "get_course_outline", {"course_title": "MCP"}, block_id="r1"
+                )
+            ],
             stop_reason="tool_use",
         ),
         make_response(
-            [tool_use_block(
-                "search_course_content",
-                {"query": "handlers", "course_name": "MCP"},
-                block_id="r2",
-            )],
+            [
+                tool_use_block(
+                    "search_course_content",
+                    {"query": "handlers", "course_name": "MCP"},
+                    block_id="r2",
+                )
+            ],
             stop_reason="tool_use",
         ),
         make_response([text_block("FINAL")], stop_reason="end_turn"),
@@ -180,14 +198,20 @@ def test_stops_after_two_rounds(mock_anthropic_cls):
     """Even if the model keeps asking for tools, only 2 tool rounds execute."""
     gen, client = _make_generator(mock_anthropic_cls)
     client.messages.create.side_effect = [
-        make_response([tool_use_block("search_course_content", {"query": "a"}, block_id="r1")],
-                      stop_reason="tool_use"),
-        make_response([tool_use_block("search_course_content", {"query": "b"}, block_id="r2")],
-                      stop_reason="tool_use"),
+        make_response(
+            [tool_use_block("search_course_content", {"query": "a"}, block_id="r1")],
+            stop_reason="tool_use",
+        ),
+        make_response(
+            [tool_use_block("search_course_content", {"query": "b"}, block_id="r2")],
+            stop_reason="tool_use",
+        ),
         # Synthesis call: model still returns a tool_use, but with no tools offered
         # the loop is already over, so this is never executed.
-        make_response([tool_use_block("search_course_content", {"query": "c"}, block_id="r3")],
-                      stop_reason="tool_use"),
+        make_response(
+            [tool_use_block("search_course_content", {"query": "c"}, block_id="r3")],
+            stop_reason="tool_use",
+        ),
     ]
     tool_manager = MagicMock()
     tool_manager.execute_tool.return_value = "RESULTS"
@@ -198,14 +222,15 @@ def test_stops_after_two_rounds(mock_anthropic_cls):
         tool_manager=tool_manager,
     )
 
-    assert tool_manager.execute_tool.call_count == 2      # not 3
-    assert client.messages.create.call_count == 3         # 2 rounds + synthesis
-    assert isinstance(answer, str)                        # fallback (synthesis had no text)
+    assert tool_manager.execute_tool.call_count == 2  # not 3
+    assert client.messages.create.call_count == 3  # 2 rounds + synthesis
+    assert isinstance(answer, str)  # fallback (synthesis had no text)
 
 
 # --------------------------------------------------------------------------- #
 # Tool failure -> graceful termination (condition c)
 # --------------------------------------------------------------------------- #
+
 
 @patch("ai_generator.anthropic.Anthropic")
 def test_tool_failure_terminates_gracefully(mock_anthropic_cls):
@@ -215,7 +240,9 @@ def test_tool_failure_terminates_gracefully(mock_anthropic_cls):
             [tool_use_block("search_course_content", {"query": "x"}, block_id="r1")],
             stop_reason="tool_use",
         ),
-        make_response([text_block("Sorry, that search failed.")], stop_reason="end_turn"),
+        make_response(
+            [text_block("Sorry, that search failed.")], stop_reason="end_turn"
+        ),
     ]
     tool_manager = MagicMock()
     tool_manager.execute_tool.return_value = "Tool 'search_course_content' failed: boom"
@@ -244,7 +271,9 @@ def test_unknown_tool_terminates_gracefully(mock_anthropic_cls):
             [tool_use_block("nope", {"query": "x"}, block_id="r1")],
             stop_reason="tool_use",
         ),
-        make_response([text_block("That tool is unavailable.")], stop_reason="end_turn"),
+        make_response(
+            [text_block("That tool is unavailable.")], stop_reason="end_turn"
+        ),
     ]
     tool_manager = MagicMock()
     tool_manager.execute_tool.return_value = "Tool 'nope' not found"
@@ -265,15 +294,24 @@ def test_unknown_tool_terminates_gracefully(mock_anthropic_cls):
 # Context accumulation + safety
 # --------------------------------------------------------------------------- #
 
+
 @patch("ai_generator.anthropic.Anthropic")
 def test_message_accumulation_order(mock_anthropic_cls):
     """The synthesis call carries the full transcript with matched tool ids."""
     gen, client = _make_generator(mock_anthropic_cls)
     client.messages.create.side_effect = [
-        make_response([tool_use_block("get_course_outline", {"course_title": "MCP"}, block_id="r1")],
-                      stop_reason="tool_use"),
-        make_response([tool_use_block("search_course_content", {"query": "x"}, block_id="r2")],
-                      stop_reason="tool_use"),
+        make_response(
+            [
+                tool_use_block(
+                    "get_course_outline", {"course_title": "MCP"}, block_id="r1"
+                )
+            ],
+            stop_reason="tool_use",
+        ),
+        make_response(
+            [tool_use_block("search_course_content", {"query": "x"}, block_id="r2")],
+            stop_reason="tool_use",
+        ),
         make_response([text_block("done")], stop_reason="end_turn"),
     ]
     tool_manager = MagicMock()
@@ -286,7 +324,13 @@ def test_message_accumulation_order(mock_anthropic_cls):
     )
 
     messages = client.messages.create.call_args_list[2].kwargs["messages"]
-    assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant", "user"]
+    assert [m["role"] for m in messages] == [
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
     # Each tool_result references the tool_use id from the preceding assistant turn.
     assert messages[2]["content"][0]["tool_use_id"] == "r1"
     assert messages[2]["content"][0]["content"] == "R1"

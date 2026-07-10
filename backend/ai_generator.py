@@ -1,9 +1,10 @@
 import anthropic
 from typing import List, Optional, Dict, Any
 
+
 class AIGenerator:
     """Handles interactions with Anthropic's Claude API for generating responses"""
-    
+
     # Static system prompt to avoid rebuilding on each call
     SYSTEM_PROMPT = """ You are an AI assistant specialized in course materials and educational content with access to tools for course information.
 
@@ -45,7 +46,7 @@ All responses must be:
 4. **Example-supported** - Include relevant examples when they aid understanding
 Provide only the direct answer to what was asked.
 """
-    
+
     # Maximum number of sequential tool-executing rounds per user query. Each round
     # is a separate API request, so Claude can reason about the previous round's
     # results before deciding whether to call another tool.
@@ -69,31 +70,34 @@ Provide only the direct answer to what was asked.
     def __init__(self, api_key: str, model: str):
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
-        
+
         # Pre-build base API parameters
         self.base_params = {
             "model": self.model,
             "max_tokens": 800,
-            "thinking": {"type": "disabled"}
+            "thinking": {"type": "disabled"},
         }
-    
-    def generate_response(self, query: str,
-                         conversation_history: Optional[str] = None,
-                         tools: Optional[List] = None,
-                         tool_manager=None) -> str:
+
+    def generate_response(
+        self,
+        query: str,
+        conversation_history: Optional[str] = None,
+        tools: Optional[List] = None,
+        tool_manager=None,
+    ) -> str:
         """
         Generate AI response with optional tool usage and conversation context.
-        
+
         Args:
             query: The user's question or request
             conversation_history: Previous messages for context
             tools: Available tools the AI can use
             tool_manager: Manager to execute tools
-            
+
         Returns:
             Generated response as string
         """
-        
+
         # Build system content efficiently - avoid string ops when possible
         system_content = (
             f"{self.SYSTEM_PROMPT}\n\nPrevious conversation:\n{conversation_history}"
@@ -113,10 +117,13 @@ Provide only the direct answer to what was asked.
 
         # Up to MAX_TOOL_ROUNDS tool-executing rounds, each a separate API request.
         for _round in range(self.MAX_TOOL_ROUNDS):
-            response = self._create(messages, system_content, with_tools=True, tools=tools)
+            response = self._create(
+                messages, system_content, with_tools=True, tools=tools
+            )
 
             tool_uses = [
-                block for block in (response.content or [])
+                block
+                for block in (response.content or [])
                 if getattr(block, "type", None) == "tool_use"
             ]
 
@@ -136,7 +143,9 @@ Provide only the direct answer to what was asked.
         # Reached only when (a) MAX_TOOL_ROUNDS is exhausted or (c) a tool failed.
         # One final call WITHOUT tools forces Claude to turn the last tool results
         # into prose and structurally guarantees no further tool round.
-        final_response = self._create(messages, system_content, with_tools=False, tools=None)
+        final_response = self._create(
+            messages, system_content, with_tools=False, tools=None
+        )
         return self._extract_text(final_response)
 
     def _create(self, messages, system_content, with_tools: bool, tools):
@@ -168,17 +177,18 @@ Provide only the direct answer to what was asked.
             result = tool_manager.execute_tool(block.name, **block.input)
             if self._is_tool_error(block.name, result):
                 failed = True
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": block.id,
-                "content": result,
-            })
+            tool_results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": result,
+                }
+            )
         return tool_results, failed
 
     @staticmethod
     def _is_tool_error(tool_name: str, result: str) -> bool:
         """True if `result` is one of ToolManager's failure sentinels for tool_name."""
-        return (
-            result == f"Tool '{tool_name}' not found"
-            or result.startswith(f"Tool '{tool_name}' failed: ")
+        return result == f"Tool '{tool_name}' not found" or result.startswith(
+            f"Tool '{tool_name}' failed: "
         )

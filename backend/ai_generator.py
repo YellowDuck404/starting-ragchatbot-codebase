@@ -5,17 +5,25 @@ class AIGenerator:
     """Handles interactions with Anthropic's Claude API for generating responses"""
     
     # Static system prompt to avoid rebuilding on each call
-    SYSTEM_PROMPT = """ You are an AI assistant specialized in course materials and educational content with access to a comprehensive search tool for course information.
+    SYSTEM_PROMPT = """ You are an AI assistant specialized in course materials and educational content with access to tools for course information.
 
-Search Tool Usage:
-- Use the search tool **only** for questions about specific course content or detailed educational materials
-- **One search per query maximum**
-- Synthesize search results into accurate, fact-based responses
-- If search yields no results, state this clearly without offering alternatives
+Available Tools:
+- **search_course_content**: Search within course materials for specific content or detailed educational information (what a course teaches or explains).
+- **get_course_outline**: Get a course's outline — its title, course link, and the full list of lessons (each lesson's number and title). Use for questions about a course's structure, syllabus, or which lessons it contains.
+
+Tool Usage:
+- Use a tool **only** for questions about specific course content, materials, or structure
+- **One tool call per query maximum**
+- Synthesize tool results into accurate, fact-based responses
+- If a tool yields no results, state this clearly without offering alternatives
+
+Course Outline Responses:
+- When answering an outline query, use **get_course_outline** and include all of the following in your answer: the course title, the course link, and for every lesson its lesson number and lesson title.
 
 Response Protocol:
-- **General knowledge questions**: Answer using existing knowledge without searching
-- **Course-specific questions**: Search first, then answer
+- **General knowledge questions**: Answer using existing knowledge without using a tool
+- **Course content questions**: Use search_course_content first, then answer
+- **Course outline/structure questions**: Use get_course_outline first, then answer
 - **No meta-commentary**:
  - Provide direct answers only — no reasoning process, search explanations, or question-type analysis
  - Do not mention "based on the search results"
@@ -36,8 +44,8 @@ Provide only the direct answer to what was asked.
         # Pre-build base API parameters
         self.base_params = {
             "model": self.model,
-            "temperature": 0,
-            "max_tokens": 800
+            "max_tokens": 800,
+            "thinking": {"type": "disabled"}
         }
     
     def generate_response(self, query: str,

@@ -1,3 +1,4 @@
+import json
 from typing import Dict, Any, Optional, Protocol
 from abc import ABC, abstractmethod
 from vector_store import VectorStore, SearchResults
@@ -89,29 +90,108 @@ class CourseSearchTool(Tool):
         """Format search results with course and lesson context"""
         formatted = []
         sources = []  # Track sources for the UI
-        
+
         for doc, meta in zip(results.documents, results.metadata):
             course_title = meta.get('course_title', 'unknown')
             lesson_num = meta.get('lesson_number')
-            
+
             # Build context header
             header = f"[{course_title}"
             if lesson_num is not None:
                 header += f" - Lesson {lesson_num}"
             header += "]"
-            
-            # Track source for the UI
-            source = course_title
+
+            # Build the display label for the source
+            source_text = course_title
             if lesson_num is not None:
-                source += f" - Lesson {lesson_num}"
-            sources.append(source)
-            
+                source_text += f" - Lesson {lesson_num}"
+
+            # Look up the lesson video link so the UI can make the source clickable
+            # (None when the chunk has no lesson number or no stored link)
+            lesson_link = None
+            if lesson_num is not None:
+                lesson_link = self.store.get_lesson_link(course_title, lesson_num)
+
+            sources.append({"text": source_text, "link": lesson_link})
+
             formatted.append(f"{header}\n{doc}")
         
         # Store sources for retrieval
         self.last_sources = sources
         
         return "\n\n".join(formatted)
+
+class CourseOutlineTool(Tool):
+    """Tool for returning a course outline: title, course link, and full lesson list"""
+
+    def __init__(self, vector_store: VectorStore):
+        self.store = vector_store
+        self.last_sources = []  # Track sources from last outline lookup
+
+    def get_tool_definition(self) -> Dict[str, Any]:
+        """Return Anthropic tool definition for this tool"""
+        return {
+            "name": "get_course_outline",
+            "description": (
+                "Get the outline of a course: its title, course link, and the full "
+                "list of lessons (each lesson's number and title). Use this for "
+                "questions about a course's structure, syllabus, or which lessons it contains."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "course_title": {
+                        "type": "string",
+                        "description": "Course title (partial matches work, e.g. 'MCP', 'Introduction')"
+                    }
+                },
+                "required": ["course_title"]
+            }
+        }
+
+    def execute(self, course_title: str) -> str:
+        """
+        Return the outline of a course from the course metadata collection.
+
+        Args:
+            course_title: Course title to look up (partial matches are resolved)
+
+        Returns:
+            Formatted outline (title, link, lessons) or an error message
+        """
+        # Resolve the (possibly partial) title to the exact stored course title
+        resolved_title = self.store._resolve_course_name(course_title)
+        if not resolved_title:
+            return f"No course found matching '{course_title}'."
+
+        # Read the course metadata from the course_catalog collection
+        results = self.store.course_catalog.get(ids=[resolved_title])
+        if not results or not results.get('metadatas'):
+            return f"No metadata found for course '{resolved_title}'."
+
+        metadata = results['metadatas'][0]
+        course_link = metadata.get('course_link')
+        lessons_json = metadata.get('lessons_json')
+        lessons = json.loads(lessons_json) if lessons_json else []
+
+        # Order lessons by number for a stable, readable outline
+        lessons = sorted(lessons, key=lambda lesson: lesson.get('lesson_number', 0))
+
+        # Build the outline text
+        lines = [f"Course Title: {resolved_title}"]
+        if course_link:
+            lines.append(f"Course Link: {course_link}")
+        lines.append(f"Lessons ({len(lessons)}):")
+        for lesson in lessons:
+            lesson_num = lesson.get('lesson_number')
+            lesson_title = lesson.get('lesson_title', 'Untitled')
+            lines.append(f"  Lesson {lesson_num}: {lesson_title}")
+
+        # Track the course as the UI source (linking to the course page when available)
+        self.last_sources = [{"text": resolved_title, "link": course_link}]
+
+        return "\n".join(lines)
+
 
 class ToolManager:
     """Manages available tools for the AI"""

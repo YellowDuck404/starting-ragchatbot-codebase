@@ -28,6 +28,12 @@ function setupEventListeners() {
     chatInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') sendMessage();
     });
+
+    // New Chat button - reset the conversation
+    const newChatButton = document.getElementById('newChatButton');
+    if (newChatButton) {
+        newChatButton.addEventListener('click', startNewChat);
+    }
     
     
     // Suggested questions
@@ -122,10 +128,19 @@ function addMessage(content, type, sources = null, isWelcome = false) {
     let html = `<div class="message-content">${displayContent}</div>`;
     
     if (sources && sources.length > 0) {
+        // Render each source as its label. When a lesson link is available, wrap
+        // the label in an anchor that opens the lesson video in a new tab. The URL
+        // lives only in the href, so no raw URL text is shown.
+        const sourcesHtml = sources.map(source => {
+            const label = escapeHtml(source.text);
+            return source.link
+                ? `<a href="${escapeHtml(source.link)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+                : `<span class="source-item">${label}</span>`;
+        }).join('');
         html += `
             <details class="sources-collapsible">
                 <summary class="sources-header">Sources</summary>
-                <div class="sources-content">${sources.join(', ')}</div>
+                <div class="sources-content">${sourcesHtml}</div>
             </details>
         `;
     }
@@ -145,6 +160,24 @@ function escapeHtml(text) {
 }
 
 // Removed removeMessage function - no longer needed since we handle loading differently
+
+async function startNewChat() {
+    // Clean up the previous session on the backend so its history doesn't linger in memory
+    if (currentSessionId) {
+        try {
+            await fetch(`${API_URL}/session/clear`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: currentSessionId })
+            });
+        } catch (error) {
+            console.error('Failed to clear session on server:', error);
+        }
+    }
+    // Reset the frontend: forget the session id, wipe the chat, show the welcome message.
+    // The next message sent with a null session id makes the backend mint a fresh session.
+    createNewSession();
+}
 
 async function createNewSession() {
     currentSessionId = null;

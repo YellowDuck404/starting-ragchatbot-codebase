@@ -88,7 +88,14 @@ class VectorStore:
         # Step 3: Search course content
         # Use provided limit or fall back to configured max_results
         search_limit = limit if limit is not None else self.max_results
-        
+
+        # ChromaDB rejects n_results <= 0; fail with a clear message rather than
+        # a cryptic driver error if MAX_RESULTS is ever misconfigured to 0.
+        if search_limit <= 0:
+            return SearchResults.empty(
+                f"MAX_RESULTS must be a positive integer; got {search_limit}"
+            )
+
         try:
             results = self.course_content.query(
                 query_texts=[query],

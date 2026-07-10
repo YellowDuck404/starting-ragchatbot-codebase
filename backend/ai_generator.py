@@ -37,6 +37,21 @@ All responses must be:
 Provide only the direct answer to what was asked.
 """
     
+    # Fallback returned when a response carries no text block (e.g. empty content)
+    _NO_TEXT_FALLBACK = "I'm sorry, I couldn't generate a response. Please try again."
+
+    @staticmethod
+    def _extract_text(response) -> str:
+        """Return the first text block's text, or a safe fallback.
+
+        Guards against IndexError / AttributeError when response.content is empty
+        or contains no text block, which would otherwise surface as an HTTP 500.
+        """
+        for block in getattr(response, "content", None) or []:
+            if getattr(block, "type", None) == "text":
+                return block.text
+        return AIGenerator._NO_TEXT_FALLBACK
+
     def __init__(self, api_key: str, model: str):
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
@@ -92,7 +107,7 @@ Provide only the direct answer to what was asked.
             return self._handle_tool_execution(response, api_params, tool_manager)
         
         # Return direct response
-        return response.content[0].text
+        return self._extract_text(response)
     
     def _handle_tool_execution(self, initial_response, base_params: Dict[str, Any], tool_manager):
         """
@@ -140,4 +155,4 @@ Provide only the direct answer to what was asked.
         
         # Get final response
         final_response = self.client.messages.create(**final_params)
-        return final_response.content[0].text
+        return self._extract_text(final_response)

@@ -32,3 +32,6 @@ Thumbs.db
 
 # Playwright MCP artifacts (screenshots, snapshots, console logs)
 .playwright-mcp/
+
+# pytest
+.pytest_cache/

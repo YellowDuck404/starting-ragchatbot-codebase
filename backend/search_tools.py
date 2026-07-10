@@ -216,8 +216,13 @@ class ToolManager:
         """Execute a tool by name with given parameters"""
         if tool_name not in self.tools:
             return f"Tool '{tool_name}' not found"
-        
-        return self.tools[tool_name].execute(**kwargs)
+
+        # Degrade a tool failure to a string result the model can narrate,
+        # rather than letting it propagate to app.py and become an HTTP 500.
+        try:
+            return self.tools[tool_name].execute(**kwargs)
+        except Exception as e:
+            return f"Tool '{tool_name}' failed: {e}"
     
     def get_last_sources(self) -> list:
         """Get sources from the last search operation"""

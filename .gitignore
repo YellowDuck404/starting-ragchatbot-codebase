@@ -35,3 +35,5 @@ Thumbs.db
 
 # pytest
 .pytest_cache/
+# git worktrees for parallel feature branches
+.trees/

@@ -20,6 +20,7 @@ pytestmark = pytest.mark.api
 # POST /api/query
 # --------------------------------------------------------------------------- #
 
+
 def test_query_returns_answer_sources_and_session(api_client, mock_rag_system):
     resp = api_client.post("/api/query", json={"query": "What is computer use?"})
 
@@ -90,6 +91,7 @@ def test_query_rag_failure_returns_500(api_client, mock_rag_system):
 # GET /api/courses
 # --------------------------------------------------------------------------- #
 
+
 def test_courses_returns_stats(api_client, mock_rag_system):
     resp = api_client.get("/api/courses")
 
@@ -124,6 +126,7 @@ def test_courses_failure_returns_500(api_client, mock_rag_system):
 # POST /api/session/clear
 # --------------------------------------------------------------------------- #
 
+
 def test_clear_session_deletes_and_acks(api_client, mock_rag_system):
     resp = api_client.post("/api/session/clear", json={"session_id": "sess-abc"})
 
@@ -150,6 +153,7 @@ def test_clear_session_failure_returns_500(api_client, mock_rag_system):
 # --------------------------------------------------------------------------- #
 # GET / (root)
 # --------------------------------------------------------------------------- #
+
 
 def test_root_is_reachable(api_client):
     """The root path is served (real app mounts the frontend here)."""

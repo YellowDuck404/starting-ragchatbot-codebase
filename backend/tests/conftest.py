@@ -179,7 +179,10 @@ def mock_rag_system():
     rag.query.return_value = (
         "Computer use lets Claude control a desktop.",
         [
-            {"text": "Computer Use Course - Lesson 7", "link": "https://example.test/cu/7"},
+            {
+                "text": "Computer Use Course - Lesson 7",
+                "link": "https://example.test/cu/7",
+            },
         ],
     )
     rag.get_course_analytics.return_value = {

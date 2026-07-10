@@ -7,10 +7,10 @@ import types
 
 from vector_store import SearchResults
 
-
 # --------------------------------------------------------------------------- #
 # SearchResults builders
 # --------------------------------------------------------------------------- #
+
 
 def make_populated_results():
     """A populated SearchResults with two chunks from one course/lessons."""
@@ -37,6 +37,7 @@ def make_error_results(msg="Search error: something went wrong"):
 # --------------------------------------------------------------------------- #
 # Stub vector store for CourseSearchTool unit tests
 # --------------------------------------------------------------------------- #
+
 
 class StubVectorStore:
     """Minimal stand-in for VectorStore used to unit-test CourseSearchTool.
@@ -67,6 +68,7 @@ class StubVectorStore:
 # --------------------------------------------------------------------------- #
 # Fake Anthropic response objects for AIGenerator / RAGSystem tests
 # --------------------------------------------------------------------------- #
+
 
 def text_block(text):
     """A fake Anthropic 'text' content block."""

@@ -54,3 +54,22 @@ The application will be available at:
 - Web Interface: `http://localhost:8000`
 - API Documentation: `http://localhost:8000/docs`
 
+## Code Quality
+
+The project uses [Black](https://black.readthedocs.io/) for automatic, consistent Python
+formatting. Black and its config live in the `dev` dependency group and `[tool.black]`
+section of `pyproject.toml`.
+
+Dev scripts (run from the repo root with Git Bash):
+
+| Script | Purpose |
+|---|---|
+| `./scripts/format.sh` | Auto-format all Python code with Black. |
+| `./scripts/lint.sh` | Check formatting without writing changes (fails if any file needs reformatting). Use in CI / pre-commit. |
+| `./scripts/quality.sh` | Full quality gate: formatting check **plus** the test suite. |
+
+First-time setup installs the dev tools:
+```bash
+uv sync --group dev
+```
+

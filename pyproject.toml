@@ -17,6 +17,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "black>=25.1.0",
 ]
 
 [tool.pytest.ini_options]
@@ -24,3 +25,9 @@ dev = [
 # must be on sys.path for the test suite to resolve them.
 pythonpath = ["backend"]
 testpaths = ["backend/tests"]
+
+[tool.black]
+# Format all Python in the project. line-length 88 is Black's default.
+line-length = 88
+target-version = ["py313"]
+include = '\.pyi?$'

@@ -10,10 +10,10 @@ import pytest
 from config import config
 from search_tools import CourseSearchTool, ToolManager
 
-
 # --------------------------------------------------------------------------- #
 # Unit tests: execute() output shaping (stubbed vector store)
 # --------------------------------------------------------------------------- #
+
 
 def test_execute_formats_populated_results(stub_store_populated):
     tool = CourseSearchTool(stub_store_populated)
@@ -80,6 +80,7 @@ def test_execute_forwards_filters_to_store(stub_store_populated):
 # Config sentinel + integration: reveals MAX_RESULTS=0 bug
 # --------------------------------------------------------------------------- #
 
+
 def test_config_max_results_is_positive():
     """MAX_RESULTS must be a positive integer or every content search breaks.
 
@@ -100,9 +101,9 @@ def test_execute_against_real_store_returns_content(real_vector_store):
     tool = CourseSearchTool(real_vector_store)
     out = tool.execute(query="computer use")
 
-    assert "Number of requested results" not in out, (
-        f"Search returned a limit error instead of content: {out!r}"
-    )
+    assert (
+        "Number of requested results" not in out
+    ), f"Search returned a limit error instead of content: {out!r}"
     assert "No relevant content found" not in out
     assert len(tool.last_sources) > 0
 
@@ -110,6 +111,7 @@ def test_execute_against_real_store_returns_content(real_vector_store):
 # --------------------------------------------------------------------------- #
 # ToolManager source accumulation across (multi-round) executions
 # --------------------------------------------------------------------------- #
+
 
 class _StubTool:
     """A registerable tool whose execute() yields scripted (result, sources).

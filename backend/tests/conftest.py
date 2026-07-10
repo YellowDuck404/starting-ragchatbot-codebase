@@ -27,7 +27,6 @@ from tests.helpers import (
     make_error_results,
 )
 
-
 # --------------------------------------------------------------------------- #
 # Config / real vector store (integration)
 # --------------------------------------------------------------------------- #
@@ -57,6 +56,7 @@ def real_vector_store(real_config):
 # --------------------------------------------------------------------------- #
 # Stub vector store fixtures for CourseSearchTool unit tests
 # --------------------------------------------------------------------------- #
+
 
 @pytest.fixture
 def stub_store_populated():

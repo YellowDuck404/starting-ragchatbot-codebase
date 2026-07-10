@@ -5,7 +5,10 @@ const API_URL = '/api';
 let currentSessionId = null;
 
 // DOM elements
-let chatMessages, chatInput, sendButton, totalCourses, courseTitles;
+let chatMessages, chatInput, sendButton, totalCourses, courseTitles, themeToggle;
+
+// Apply the saved (or default) theme as early as possible to avoid a flash
+initTheme();
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -15,11 +18,26 @@ document.addEventListener('DOMContentLoaded', () => {
     sendButton = document.getElementById('sendButton');
     totalCourses = document.getElementById('totalCourses');
     courseTitles = document.getElementById('courseTitles');
-    
+    themeToggle = document.getElementById('themeToggle');
+
     setupEventListeners();
     createNewSession();
     loadCourseStats();
 });
+
+// Theme Functions
+function initTheme() {
+    // Default to dark (the app's original look); honour a previously saved choice
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+}
+
+function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    const next = current === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('theme', next);
+}
 
 // Event Listeners
 function setupEventListeners() {
@@ -33,6 +51,13 @@ function setupEventListeners() {
     const newChatButton = document.getElementById('newChatButton');
     if (newChatButton) {
         newChatButton.addEventListener('click', startNewChat);
+    }
+
+    // Theme toggle - switch between dark and light themes.
+    // It is a native <button>, so Enter/Space already trigger a click,
+    // making it keyboard-navigable and accessible out of the box.
+    if (themeToggle) {
+        themeToggle.addEventListener('click', toggleTheme);
     }
     
     

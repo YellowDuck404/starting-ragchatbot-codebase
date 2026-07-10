@@ -25,6 +25,16 @@ dev = [
 # must be on sys.path for the test suite to resolve them.
 pythonpath = ["backend"]
 testpaths = ["backend/tests"]
+# Cleaner, more informative default runs:
+#   -ra           show a short summary of all non-passing outcomes
+#   -q            quiet, less boilerplate
+#   --strict-markers  unknown @pytest.mark.* names are errors, not silent typos
+#   --tb=short    compact tracebacks
+addopts = "-ra -q --strict-markers --tb=short"
+markers = [
+    "api: FastAPI endpoint tests that use the TestClient and a mocked RAGSystem",
+    "integration: tests that hit the real, populated ChromaDB (read-only)",
+]
 
 [tool.black]
 # Format all Python in the project. line-length 88 is Black's default.

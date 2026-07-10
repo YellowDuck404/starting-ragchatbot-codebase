@@ -15,8 +15,13 @@ directly by the test modules.
 
 import os
 from dataclasses import replace
+from typing import List, Optional
+from unittest.mock import MagicMock
 
 import pytest
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
 from config import config as real_app_config
 from vector_store import VectorStore
@@ -71,3 +76,121 @@ def stub_store_empty():
 @pytest.fixture
 def stub_store_error():
     return StubVectorStore(make_error_results())
+
+
+# --------------------------------------------------------------------------- #
+# API-layer fixtures (FastAPI endpoint tests)
+# --------------------------------------------------------------------------- #
+#
+# We do NOT import backend/app.py for these tests. app.py mounts the frontend
+# static directory (`app.mount("/", StaticFiles(directory="../frontend"))`) and
+# registers a startup event that loads `../docs` into ChromaDB. Both are
+# relative to backend/ and are side effects we neither want nor can guarantee in
+# the test environment. Instead we rebuild the exact same request/response
+# contract inline against a mocked RAGSystem, so the endpoints are exercised in
+# isolation from the vector store, the Anthropic client, and the filesystem.
+
+
+# Request/response schemas — mirror the pydantic models in backend/app.py.
+class _QueryRequest(BaseModel):
+    query: str
+    session_id: Optional[str] = None
+
+
+class _Source(BaseModel):
+    text: str
+    link: Optional[str] = None
+
+
+class _QueryResponse(BaseModel):
+    answer: str
+    sources: List[_Source]
+    session_id: str
+
+
+class _CourseStats(BaseModel):
+    total_courses: int
+    course_titles: List[str]
+
+
+class _ClearSessionRequest(BaseModel):
+    session_id: str
+
+
+def build_test_app(rag_system):
+    """Build a FastAPI app exposing the same API contract as backend/app.py.
+
+    Endpoints are defined inline and delegate to the supplied `rag_system`
+    (a mock in tests). No static-file mount and no startup event, so importing
+    this never touches ../frontend or ../docs. A stub "/" route stands in for
+    the real static index so root-path tests have something to hit.
+    """
+    app = FastAPI(title="Course Materials RAG System (test)")
+
+    @app.post("/api/query", response_model=_QueryResponse)
+    async def query_documents(request: _QueryRequest):
+        try:
+            session_id = request.session_id
+            if not session_id:
+                session_id = rag_system.session_manager.create_session()
+            answer, sources = rag_system.query(request.query, session_id)
+            return _QueryResponse(answer=answer, sources=sources, session_id=session_id)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/courses", response_model=_CourseStats)
+    async def get_course_stats():
+        try:
+            analytics = rag_system.get_course_analytics()
+            return _CourseStats(
+                total_courses=analytics["total_courses"],
+                course_titles=analytics["course_titles"],
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/api/session/clear")
+    async def clear_session(request: _ClearSessionRequest):
+        try:
+            rag_system.session_manager.delete_session(request.session_id)
+            return {"status": "ok"}
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # Stand-in for the mounted static frontend (app.py serves index.html at "/").
+    @app.get("/")
+    async def root():
+        return {"message": "Course Materials RAG System"}
+
+    return app
+
+
+@pytest.fixture
+def mock_rag_system():
+    """A MagicMock RAGSystem with the surface the API endpoints use.
+
+    Defaults: query() returns a canned (answer, sources) pair, a new session id
+    is minted on demand, and get_course_analytics() returns two courses. Tests
+    override these per-case via `.return_value` / `.side_effect`.
+    """
+    rag = MagicMock()
+
+    rag.session_manager.create_session.return_value = "test-session-1"
+    rag.query.return_value = (
+        "Computer use lets Claude control a desktop.",
+        [
+            {"text": "Computer Use Course - Lesson 7", "link": "https://example.test/cu/7"},
+        ],
+    )
+    rag.get_course_analytics.return_value = {
+        "total_courses": 2,
+        "course_titles": ["Computer Use Course", "MCP Course"],
+    }
+    return rag
+
+
+@pytest.fixture
+def api_client(mock_rag_system):
+    """A FastAPI TestClient wired to the inline test app + mocked RAGSystem."""
+    app = build_test_app(mock_rag_system)
+    return TestClient(app)
